@@ -36,7 +36,7 @@ interface DashboardData {
 }
 
 export default function DashboardPage() {
-  const { t, locale, meta } = useApp();
+  const { t, locale, meta, user } = useApp();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [customerModal, setCustomerModal] = useState(false);
@@ -59,7 +59,7 @@ export default function DashboardPage() {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? t("greeting.morning") : hour < 17 ? t("greeting.afternoon") : t("greeting.evening");
-  const userName = (locale === "bn" ? "রাহমান" : "Rahman");
+  const userName = user?.name || "";
 
   const kpis = data ? [
     {
@@ -110,7 +110,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6 sm:space-y-7">
       <PageHeader
-        title={`${greeting}, ${userName}${locale === "bn" ? " 🌿" : ""}`}
+        title={userName ? `${greeting}, ${userName}${locale === "bn" ? " 🌿" : ""}` : greeting}
         subtitle={t("greeting.subtitle")}
         actions={
           <>
