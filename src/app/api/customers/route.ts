@@ -64,6 +64,8 @@ export async function GET(request: Request) {
         phoneIntl: c.phoneIntl,
         wifiId: c.wifiId,
         address: c.address,
+        ispUsername: c.ispUsername,
+        ispPassword: c.ispPassword,
         monthlyCharge: c.monthlyCharge,
         status: c.status,
         dueDay: c.dueDay,
@@ -97,8 +99,13 @@ export async function POST(request: Request) {
     const user = await requireAuth("customers.create");
     await connectDB();
     const body = customerSchema.parse(await request.json());
-    const phoneIntl = parseBangladeshPhoneOrThrow(body.phone);
-    const wifiId = body.wifiId.toUpperCase().trim();
+    let phoneIntl = "";
+    try { phoneIntl = parseBangladeshPhoneOrThrow(body.phone); } catch { phoneIntl = ""; }
+    let wifiId = body.wifiId.toUpperCase().trim();
+    if (!wifiId) {
+      const { getSuggestedWifiId } = await import("@/lib/services/ledger");
+      wifiId = await getSuggestedWifiId();
+    }
 
     const duplicate = await CustomerModel.findOne({ wifiId });
     if (duplicate) return fail(new Error(`WiFi ID ${wifiId} already exists`), 409);
@@ -109,7 +116,7 @@ export async function POST(request: Request) {
       phoneIntl,
       alternatePhone: body.alternatePhone || "",
       wifiId,
-      areaId: new Types.ObjectId(body.areaId),
+      areaId: body.areaId && Types.ObjectId.isValid(body.areaId) ? new Types.ObjectId(body.areaId) : null,
       packageId: body.packageId && Types.ObjectId.isValid(body.packageId) ? new Types.ObjectId(body.packageId) : null,
       monthlyCharge: body.monthlyCharge,
       address: body.address,
@@ -120,6 +127,8 @@ export async function POST(request: Request) {
         body.assignedCollectorId && Types.ObjectId.isValid(body.assignedCollectorId)
           ? new Types.ObjectId(body.assignedCollectorId)
           : null,
+      ispUsername: body.ispUsername || "",
+      ispPassword: body.ispPassword || "",
       notes: body.notes || "",
       createdBy: new Types.ObjectId(user.id),
       updatedBy: new Types.ObjectId(user.id),

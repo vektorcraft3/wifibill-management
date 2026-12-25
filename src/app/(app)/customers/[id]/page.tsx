@@ -14,7 +14,8 @@ import { formatDate, formatDateTime, formatLocalizedNumber, formatMoney, periodL
 interface DetailData {
   customer: {
     _id: string; name: string; phone: string; phoneIntl: string; wifiId: string;
-    address: string; monthlyCharge: number; status: string; dueDay: number;
+    address: string; ispUsername?: string; ispPassword?: string;
+    monthlyCharge: number; status: string; dueDay: number;
     connectionDate: string; notes: string; areaName: string; areaNameBn: string;
     packageLabel: string; packageName: string; collectorName?: string; due: number;
     packageId?: string; areaId?: string; assignedCollectorId?: string; followUpStatus?: string;
@@ -62,6 +63,8 @@ export default function CustomerDetailPage() {
     packageId: c.packageId || "",
     monthlyCharge: c.monthlyCharge,
     address: c.address,
+    ispUsername: c.ispUsername || "",
+    ispPassword: c.ispPassword || "",
     connectionDate: c.connectionDate ? String(c.connectionDate).slice(0, 10) : "",
     dueDay: c.dueDay,
     status: c.status,
@@ -115,6 +118,8 @@ export default function CustomerDetailPage() {
           <div className="space-y-1.5 text-xs text-slate-500">
             <div className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 text-slate-400" /> {c.address}</div>
             <div className="flex items-center gap-2"><Calendar className="h-3.5 w-3.5 text-slate-400" /> {t("customer.dueDay")}: {formatLocalizedNumber(c.dueDay, locale)}</div>
+            {c.ispUsername && <div className="flex items-center gap-2"><Wifi className="h-3.5 w-3.5 text-slate-400" /> {t("customer.ispUsername")}: {c.ispUsername}</div>}
+            {c.ispPassword && <div className="flex items-center gap-2"><Wifi className="h-3.5 w-3.5 text-slate-400" /> {t("customer.ispPassword")}: {c.ispPassword}</div>}
             {c.notes && <div className="flex items-center gap-2"><StickyNote className="h-3.5 w-3.5 text-slate-400" /> {c.notes}</div>}
           </div>
           <ContactActions

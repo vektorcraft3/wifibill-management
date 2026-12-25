@@ -8,17 +8,19 @@ export const loginSchema = z.object({
 
 export const customerSchema = z.object({
   name: z.string().trim().min(2).max(120),
-  phone: z.string().trim().min(10).max(20),
+  phone: z.string().trim().min(1).max(20),
   alternatePhone: z.string().trim().max(20).optional().default(""),
-  wifiId: z.string().trim().min(2).max(30),
-  areaId: z.string().min(1),
+  wifiId: z.string().trim().max(30).optional().default(""),
+  areaId: z.string().optional().nullable(),
   packageId: z.string().optional().nullable(),
-  monthlyCharge: z.coerce.number().min(0).max(1000000),
-  address: z.string().trim().min(3).max(400),
+  monthlyCharge: z.coerce.number().min(0).max(1000000).optional().default(0),
+  address: z.string().trim().max(400).optional().default(""),
   connectionDate: z.string().optional(),
   dueDay: z.coerce.number().int().min(1).max(28).optional().default(10),
   status: z.enum(["active", "suspended", "disconnected", "pending"]).optional().default("active"),
   assignedCollectorId: z.string().optional().nullable(),
+  ispUsername: z.string().trim().max(120).optional().default(""),
+  ispPassword: z.string().trim().max(120).optional().default(""),
   notes: z.string().trim().max(1000).optional().default(""),
 });
 

@@ -20,6 +20,8 @@ export interface CustomerFormValues {
   dueDay: number | string;
   status: string;
   assignedCollectorId: string;
+  ispUsername: string;
+  ispPassword: string;
   notes: string;
 }
 
@@ -39,7 +41,7 @@ export function CustomerFormModal({
   const [form, setForm] = useState<CustomerFormValues>({
     name: "", phone: "", alternatePhone: "", wifiId: "", areaId: "", packageId: "",
     monthlyCharge: "", address: "", connectionDate: "", dueDay: 10, status: "active",
-    assignedCollectorId: "", notes: "",
+    assignedCollectorId: "", ispUsername: "", ispPassword: "", notes: "",
   });
 
   useEffect(() => {
@@ -59,14 +61,15 @@ export function CustomerFormModal({
             dueDay: initial.dueDay ?? 10,
             status: initial.status,
             assignedCollectorId: initial.assignedCollectorId || "",
+            ispUsername: initial.ispUsername || "",
+            ispPassword: initial.ispPassword || "",
             notes: initial.notes || "",
           }
         : {
             name: "", phone: "", alternatePhone: "", wifiId: meta?.suggestedWifiId || "",
-            areaId: meta?.areas[0]?._id || "", packageId: meta?.packages[0]?._id || "",
-            monthlyCharge: meta?.packages[0]?.monthlyPrice || "", address: "",
+            areaId: "", packageId: "", monthlyCharge: "", address: "",
             connectionDate: new Date().toISOString().slice(0, 10), dueDay: 10, status: "active",
-            assignedCollectorId: "", notes: "",
+            assignedCollectorId: "", ispUsername: "", ispPassword: "", notes: "",
           }
     );
   }, [open, initial, meta]);
@@ -80,10 +83,12 @@ export function CustomerFormModal({
     try {
       const payload = {
         ...form,
+        wifiId: form.wifiId.toUpperCase().trim(),
+        areaId: form.areaId || null,
         packageId: form.packageId || null,
         assignedCollectorId: form.assignedCollectorId || null,
-        monthlyCharge: Number(form.monthlyCharge),
-        dueDay: Number(form.dueDay),
+        monthlyCharge: form.monthlyCharge === "" ? 0 : Number(form.monthlyCharge),
+        dueDay: form.dueDay === "" ? 10 : Number(form.dueDay),
       };
       const res = await fetch(initial?._id ? `/api/customers/${initial._id}` : "/api/customers", {
         method: initial?._id ? "PATCH" : "POST",
@@ -105,9 +110,12 @@ export function CustomerFormModal({
 
   function downloadSample() {
     const rows = [{
-      name: "Abdullah Rahman", phone: "01712000001", wifiId: "NB-2001", area: meta?.areas[0]?.name || "Mirpur",
+      name: "Abdullah Rahman", phone: "01712000001", wifiId: "NB-2001",
+      address: "House 12, Road 3, Mirpur 10, Dhaka",
+      ispUsername: "abdullah@isp", ispPassword: "01712000001",
+      area: meta?.areas[0]?.name || "Mirpur",
       package: meta?.packages[0]?.speedLabel || "10 Mbps", monthlyCharge: meta?.packages[0]?.monthlyPrice || 800,
-      address: "House 12, Road 3, Mirpur 10, Dhaka", dueDay: 10, status: "active",
+      dueDay: 10, status: "active",
       connectionDate: new Date().toISOString().slice(0, 10), collector: "", notes: "",
     }];
     const ws = XLSX.utils.json_to_sheet(rows);
@@ -143,9 +151,9 @@ export function CustomerFormModal({
             <input required value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="01XXXXXXXXX" className="input mt-1.5" />
           </div>
           <div>
-            <label className="label">{t("customer.wifiId")} *</label>
+            <label className="label">{t("customer.wifiId")}</label>
             <div className="flex gap-2 mt-1.5">
-              <input required value={form.wifiId} onChange={(e) => set("wifiId", e.target.value.toUpperCase())} placeholder="NB-1285" className="input font-mono uppercase" />
+              <input value={form.wifiId} onChange={(e) => set("wifiId", e.target.value.toUpperCase())} placeholder="NB-1285" className="input font-mono uppercase" />
               {!initial?._id && (
                 <button type="button" onClick={() => set("wifiId", meta?.suggestedWifiId || "")} className="shrink-0 rounded-xl border border-brand-200 bg-brand-50 px-3 text-xs font-semibold text-brand-700 hover:bg-brand-100">
                   {t("action.suggestId")}
@@ -153,19 +161,30 @@ export function CustomerFormModal({
               )}
             </div>
           </div>
+          <div className="sm:col-span-2">
+            <label className="label">{t("customer.address")}</label>
+            <input value={form.address} onChange={(e) => set("address", e.target.value)} placeholder="House, road, area, city" className="input mt-1.5" />
+          </div>
           <div>
-            <label className="label">{t("customer.area")} *</label>
-            <select required value={form.areaId} onChange={(e) => set("areaId", e.target.value)} className="input mt-1.5">
-              <option value="">{t("customer.area")}</option>
+            <label className="label">{t("customer.ispUsername")}</label>
+            <input value={form.ispUsername} onChange={(e) => set("ispUsername", e.target.value)} placeholder="username@isp" className="input mt-1.5" />
+          </div>
+          <div>
+            <label className="label">{t("customer.ispPassword")}</label>
+            <input value={form.ispPassword} onChange={(e) => set("ispPassword", e.target.value)} placeholder="ISP password" className="input mt-1.5" />
+          </div>
+          <div>
+            <label className="label">{t("customer.area")}</label>
+            <select value={form.areaId} onChange={(e) => set("areaId", e.target.value)} className="input mt-1.5">
+              <option value="">—</option>
               {meta?.areas.map((a) => (
                 <option key={a._id} value={a._id}>{locale === "bn" ? a.nameBn || a.name : a.name}</option>
               ))}
             </select>
           </div>
           <div>
-            <label className="label">{t("customer.package")} *</label>
+            <label className="label">{t("customer.package")}</label>
             <select
-              required
               value={form.packageId}
               onChange={(e) => {
                 const pkg = meta?.packages.find((p) => p._id === e.target.value);
@@ -173,19 +192,19 @@ export function CustomerFormModal({
               }}
               className="input mt-1.5"
             >
-              <option value="">{t("customer.package")}</option>
+              <option value="">—</option>
               {meta?.packages.map((p) => (
                 <option key={p._id} value={p._id}>{p.speedLabel} — ৳ {p.monthlyPrice}</option>
               ))}
             </select>
           </div>
           <div>
-            <label className="label">{t("customer.monthlyCharge")} *</label>
-            <input required type="number" min="0" value={form.monthlyCharge} onChange={(e) => set("monthlyCharge", e.target.value)} placeholder="800" className="input mt-1.5" />
+            <label className="label">{t("customer.monthlyCharge")}</label>
+            <input type="number" min="0" value={form.monthlyCharge} onChange={(e) => set("monthlyCharge", e.target.value)} placeholder="800" className="input mt-1.5" />
           </div>
-          <div className="sm:col-span-2">
-            <label className="label">{t("customer.address")} *</label>
-            <input required value={form.address} onChange={(e) => set("address", e.target.value)} placeholder="House, road, area, city" className="input mt-1.5" />
+          <div>
+            <label className="label">{t("customer.alternatePhone")}</label>
+            <input value={form.alternatePhone || ""} onChange={(e) => set("alternatePhone", e.target.value)} placeholder="01XXXXXXXXX" className="input mt-1.5" />
           </div>
           <div>
             <label className="label">{t("customer.connectionDate")}</label>

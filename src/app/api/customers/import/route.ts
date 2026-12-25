@@ -30,6 +30,10 @@ const HEADER_ALIASES: Record<string, string> = {
   connectiondate: "connectionDate", "connection date": "connectionDate", date: "connectionDate",
   notes: "notes", note: "notes",
   collector: "collector", "collector email": "collector", collectoremail: "collector",
+  username: "ispUsername", ispusername: "ispUsername", ispuser: "ispUsername",
+  pppoeuser: "ispUsername", pppoeusername: "ispUsername",
+  password: "ispPassword", isppassword: "ispPassword", pass: "ispPassword",
+  pppoepassword: "ispPassword",
 };
 
 function canonicalHeader(h: unknown) {
@@ -75,16 +79,20 @@ export async function POST(request: Request) {
     const headers = rawHeaders.map((h) => canonicalHeader(h) || norm(h));
 
     const existingWifi = new Set((await CustomerModel.find({}, { wifiId: 1 }).lean()).map((c) => String(c.wifiId).toUpperCase()));
+    let nextWifiNumber = 1285;
+    for (const id of existingWifi) {
+      const n = parseInt(id.replace(/\D/g, ""), 10);
+      if (!Number.isNaN(n) && n >= nextWifiNumber) nextWifiNumber = n + 1;
+    }
     const seenWifi = new Set<string>();
     const docs: Record<string, unknown>[] = [];
     const errors: { row: number; message: string }[] = [];
 
     rows.forEach((raw: Record<string, unknown>, idx: number) => {
       const row: Record<string, unknown> = {};
-      rawHeaders.forEach((h, i) => { row[headers[i]] = raw[h]; });
+      rawHeaders.forEach((h, i) => { const key = headers[i]; if (key) row[key] = raw[h]; });
       const name = norm(row.name);
       const phone = norm(row.phone);
-      const wifiId = norm(row.wifiId).toUpperCase();
       const areaRaw = norm(row.area);
       const packageRaw = norm(row.package);
       const monthlyCharge = Number(row.monthlyCharge || 0);
@@ -95,21 +103,22 @@ export async function POST(request: Request) {
       const collectorRaw = normLower(row.collector);
 
       const rowNum = idx + 2;
-      if (!name || !phone || !wifiId || !areaRaw || !address) {
-        errors.push({ row: rowNum, message: "Missing required field (name, phone, wifiId, area, address)" });
+      if (!name || !phone) {
+        errors.push({ row: rowNum, message: "Missing required field (name, phone)" });
         return;
       }
-      if (existingWifi.has(wifiId) || seenWifi.has(wifiId)) {
+      let wifiId = norm(row.wifiId).toUpperCase();
+      if (wifiId && (existingWifi.has(wifiId) || seenWifi.has(wifiId))) {
         errors.push({ row: rowNum, message: `Duplicate WiFi ID ${wifiId}` });
         return;
       }
-      let phoneIntl = "";
-      try { phoneIntl = parseBangladeshPhoneOrThrow(phone); } catch (e) {
-        errors.push({ row: rowNum, message: e instanceof Error ? e.message : "Invalid phone" });
-        return;
+      if (!wifiId) {
+        do { wifiId = `NB-${nextWifiNumber++}`; } while (existingWifi.has(wifiId) || seenWifi.has(wifiId));
       }
+      let phoneIntl = "";
+      try { phoneIntl = parseBangladeshPhoneOrThrow(phone); } catch { phoneIntl = ""; }
       const areaId = areaBy.get(normLower(areaRaw));
-      if (!areaId) {
+      if (areaRaw && !areaId) {
         errors.push({ row: rowNum, message: `Unknown area: ${areaRaw}` });
         return;
       }
@@ -119,10 +128,6 @@ export async function POST(request: Request) {
         return;
       }
       const charge = monthlyCharge > 0 ? monthlyCharge : pkg?.price || 0;
-      if (charge <= 0) {
-        errors.push({ row: rowNum, message: "Monthly charge is required" });
-        return;
-      }
 
       seenWifi.add(wifiId);
       docs.push({
@@ -131,7 +136,7 @@ export async function POST(request: Request) {
         phoneIntl,
         alternatePhone: "",
         wifiId,
-        areaId: new Types.ObjectId(areaId),
+        areaId: areaId ? new Types.ObjectId(areaId) : null,
         packageId: pkg ? new Types.ObjectId(pkg.id) : null,
         monthlyCharge: charge,
         address,
@@ -139,6 +144,8 @@ export async function POST(request: Request) {
         dueDay: Number.isFinite(dueDay) ? dueDay : 10,
         status,
         assignedCollectorId: collectorRaw && userBy.get(collectorRaw) ? new Types.ObjectId(userBy.get(collectorRaw)) : null,
+        ispUsername: norm(row.ispUsername),
+        ispPassword: norm(row.ispPassword),
         notes: norm(row.notes),
         createdBy: new Types.ObjectId(actor.id),
         updatedBy: new Types.ObjectId(actor.id),

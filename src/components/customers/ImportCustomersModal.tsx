@@ -12,10 +12,12 @@ function downloadSample() {
       name: "Abdullah Rahman",
       phone: "01712000001",
       wifiId: "NB-2001",
+      address: "House 12, Road 3, Mirpur 10, Dhaka",
+      username: "abdullah@isp",
+      password: "01712000001",
       area: "Mirpur",
       package: "15 Mbps",
       monthlyCharge: 500,
-      address: "House 12, Road 3, Mirpur 10, Dhaka",
       dueDay: 10,
       status: "active",
       connectionDate: "2026-01-01",
@@ -97,7 +99,7 @@ export function ImportCustomersModal({ open, onClose, onImported }: { open: bool
             onChange={(e) => { setFile(e.target.files?.[0] || null); setResult(null); }}
             className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-brand-700 hover:file:bg-brand-100"
           />
-          <p className="mt-2 text-xs text-slate-400">Columns: name, phone, wifiId, area, package, monthlyCharge, address, dueDay, status, connectionDate, collector, notes</p>
+          <p className="mt-2 text-xs text-slate-400">Required: name, phone. Optional: wifiId, address, username, password, area, package, monthlyCharge, dueDay, status, connectionDate, collector, notes</p>
         </div>
 
         {result && (
