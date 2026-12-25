@@ -64,7 +64,7 @@ export async function GET(request: Request) {
     const packageMap = new Map(packages.map((p) => [String(p._id), p]));
     const collectorMap = new Map(collectors.map((u) => [String(u._id), u.name]));
 
-    let items = customers.map((c) => {
+    const items = customers.map((c) => {
       const bal = balances.get(String(c._id));
       const area = areaMap.get(String(c.areaId));
       return {
