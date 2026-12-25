@@ -15,7 +15,8 @@ import { formatPhoneDisplay } from "@/lib/utils/phone";
 
 interface CustomerRow {
   _id: string; name: string; phone: string; phoneIntl: string; wifiId: string;
-  address: string; monthlyCharge: number; status: string; dueDay: number;
+  address: string; ispUsername: string; ispPassword: string;
+  monthlyCharge: number; status: string; dueDay: number;
   connectionDate: string; notes: string; areaId: string; areaName: string; areaNameBn: string;
   packageId: string | null; packageLabel: string; collectorName: string;
   assignedCollectorId: string | null;
@@ -155,7 +156,8 @@ function CustomersContent() {
                       <button onClick={() => setEditCustomer({
                         _id: c._id, name: c.name, phone: c.phone, wifiId: c.wifiId,
                         areaId: c.areaId, packageId: c.packageId || "", monthlyCharge: c.monthlyCharge,
-                        address: c.address, connectionDate: c.connectionDate, dueDay: c.dueDay,
+                        address: c.address, ispUsername: c.ispUsername || "", ispPassword: c.ispPassword || "",
+                        connectionDate: c.connectionDate, dueDay: c.dueDay,
                         status: c.status, assignedCollectorId: c.assignedCollectorId || "", notes: c.notes,
                       })} title={t("action.edit")} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-slate-100 text-slate-500">
                         <Pencil className="h-3.5 w-3.5" />

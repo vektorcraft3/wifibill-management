@@ -79,11 +79,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (body.name !== undefined) customer.name = body.name;
     if (body.phone !== undefined) {
       customer.phone = body.phone;
-      customer.phoneIntl = parseBangladeshPhoneOrThrow(body.phone);
+      try { customer.phoneIntl = parseBangladeshPhoneOrThrow(body.phone); } catch { customer.phoneIntl = ""; }
     }
     if (body.alternatePhone !== undefined) customer.alternatePhone = body.alternatePhone;
     if (body.address !== undefined) customer.address = body.address;
-    if (body.areaId !== undefined && Types.ObjectId.isValid(body.areaId)) customer.areaId = new Types.ObjectId(body.areaId);
+    if (body.areaId !== undefined)
+      customer.areaId =
+        body.areaId && Types.ObjectId.isValid(body.areaId) ? new Types.ObjectId(body.areaId) : null;
     if (body.packageId !== undefined)
       customer.packageId =
         body.packageId && Types.ObjectId.isValid(body.packageId) ? new Types.ObjectId(body.packageId) : null;
@@ -91,6 +93,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (body.connectionDate !== undefined) customer.connectionDate = new Date(body.connectionDate);
     if (body.dueDay !== undefined) customer.dueDay = body.dueDay;
     if (body.status !== undefined) customer.status = body.status;
+    if (body.ispUsername !== undefined) customer.ispUsername = body.ispUsername;
+    if (body.ispPassword !== undefined) customer.ispPassword = body.ispPassword;
     if (body.notes !== undefined) customer.notes = body.notes;
     if (body.assignedCollectorId !== undefined)
       customer.assignedCollectorId =
