@@ -6,7 +6,7 @@ import { PackageModel } from "@/lib/models/Package";
 import { UserModel } from "@/lib/models/User";
 import { AuditLogModel } from "@/lib/models/AuditLog";
 import { customerSchema, parseBangladeshPhoneOrThrow } from "@/lib/validation/schemas";
-import { getCustomerBalances } from "@/lib/services/ledger";
+import { getCustomerBalances, invalidateWifiIdCache } from "@/lib/services/ledger";
 import { Types } from "mongoose";
 import { fail, ok, serialize } from "@/lib/utils/api";
 
@@ -37,14 +37,24 @@ export async function GET(request: Request) {
       ];
     }
 
-    const [customers, total, balances, areas, packages, collectors] = await Promise.all([
-      CustomerModel.find(filter)
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * limit)
-        .limit(limit)
-        .lean(),
+    if (dueOnly) {
+      const allBalances = await getCustomerBalances();
+      const dueIds = Array.from(allBalances.entries())
+        .filter(([, b]) => b.due > 0)
+        .map(([id]) => new Types.ObjectId(id));
+      filter._id = { $in: dueIds.length ? dueIds : [new Types.ObjectId()] };
+    }
+
+    const customers = await CustomerModel.find(filter)
+      .select({ name: 1, phone: 1, phoneIntl: 1, wifiId: 1, address: 1, ispUsername: 1, ispPassword: 1, monthlyCharge: 1, status: 1, dueDay: 1, connectionDate: 1, notes: 1, followUpStatus: 1, nextFollowUpAt: 1, assignedCollectorId: 1, areaId: 1, packageId: 1 })
+      .sort({ createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean();
+
+    const [total, balances, areas, packages, collectors] = await Promise.all([
       CustomerModel.countDocuments(filter),
-      getCustomerBalances(),
+      getCustomerBalances(customers.map((c) => c._id)),
       AreaModel.find().lean(),
       PackageModel.find().lean(),
       UserModel.find({}, { name: 1 }).lean(),
@@ -85,8 +95,6 @@ export async function GET(request: Request) {
         lastPaymentAt: bal?.lastPaymentAt || null,
       };
     });
-
-    if (dueOnly) items = items.filter((i) => i.due > 0);
 
     return ok(serialize({ items, total, page, pages: Math.ceil(total / limit), limit }));
   } catch (error) {
@@ -133,6 +141,8 @@ export async function POST(request: Request) {
       createdBy: new Types.ObjectId(user.id),
       updatedBy: new Types.ObjectId(user.id),
     });
+
+    invalidateWifiIdCache();
 
     await AuditLogModel.create({
       actorUserId: new Types.ObjectId(user.id),

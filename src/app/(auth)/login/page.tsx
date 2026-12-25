@@ -18,8 +18,8 @@ function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { t, locale, setUser } = useApp();
-  const [email, setEmail] = useState("admin@netbill.local");
-  const [password, setPassword] = useState("Admin@1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -124,10 +124,6 @@ function LoginContent() {
               <div className="relative flex justify-center"><span className="bg-white px-3 text-xs text-slate-400">Demo</span></div>
             </div>
 
-            <button onClick={() => void signIn("/api/auth/demo")} disabled={loading} className="btn-secondary w-full py-3 border-brand-200 text-brand-700 hover:bg-brand-50">
-              {t("login.demo")}
-            </button>
-            <p className="text-center text-xs text-slate-400 mt-4">admin@netbill.local · Admin@1234</p>
           </div>
         </div>
       </div>

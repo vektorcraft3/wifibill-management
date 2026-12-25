@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Banknote, Search, RotateCcw, Printer, Plus, Undo2 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { EmptyState, PageHeader } from "@/components/ui";
+import { ConfirmDialog, EmptyState, PageHeader, TableLoading } from "@/components/ui";
 import { PaymentModal } from "@/components/customers/PaymentModal";
 import { formatDateTime, formatLocalizedNumber, formatMoney } from "@/lib/utils/format";
 
@@ -23,6 +23,8 @@ export default function PaymentsPage() {
   const [summary, setSummary] = useState({ total: 0, count: 0 });
   const [loading, setLoading] = useState(true);
   const [payOpen, setPayOpen] = useState(false);
+  const [reverseTarget, setReverseTarget] = useState<PaymentRow | null>(null);
+  const [reversing, setReversing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,20 +47,25 @@ export default function PaymentsPage() {
 
   useEffect(() => { void load(); }, [load]);
 
-  async function reverse(p: PaymentRow) {
-    const reason = window.prompt(`${t("payments.receipt")} ${p.receiptNo} — reversal reason?`);
-    if (!reason) return;
-    const res = await fetch(`/api/payments/${p._id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "reverse", reason }),
-    });
-    const d = await res.json();
-    if (res.ok) {
-      toast(t("toast.success"));
-      await refreshMeta();
-      void load();
-    } else toast(d.error || t("toast.error"), "error");
+  async function reverse(reason: string) {
+    if (!reverseTarget) return;
+    setReversing(true);
+    try {
+      const res = await fetch(`/api/payments/${reverseTarget._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reverse", reason }),
+      });
+      const d = await res.json();
+      if (res.ok) {
+        toast(t("toast.success"));
+        setReverseTarget(null);
+        await refreshMeta();
+        void load();
+      } else toast(d.error || t("toast.error"), "error");
+    } finally {
+      setReversing(false);
+    }
   }
 
   return (
@@ -127,7 +134,7 @@ export default function PaymentsPage() {
                         <Printer className="h-4 w-4" />
                       </Link>
                       {user?.permissions.includes("payments.reverse") && p.status === "posted" && (
-                        <button onClick={() => void reverse(p)} className="btn-ghost hover:text-red-600 hover:bg-red-50" title="Reverse">
+                        <button onClick={() => setReverseTarget(p)} disabled={reversing} className="btn-ghost hover:text-red-600 hover:bg-red-50 disabled:opacity-50" title="Reverse">
                           <Undo2 className="h-4 w-4" />
                         </button>
                       )}
@@ -135,6 +142,7 @@ export default function PaymentsPage() {
                   </td>
                 </tr>
               ))}
+              {loading && <TableLoading colSpan={6} />}
               {!loading && items.length === 0 && <tr><td colSpan={6}><EmptyState icon={<Banknote className="h-6 w-6" />} title={t("table.noResults")} subtitle={t("table.noResultsSub")} /></td></tr>}
             </tbody>
           </table>
@@ -142,6 +150,16 @@ export default function PaymentsPage() {
       </section>
 
       <PaymentModal open={payOpen} onClose={() => setPayOpen(false)} onSaved={load} />
+      <ConfirmDialog
+        open={!!reverseTarget}
+        onClose={() => setReverseTarget(null)}
+        onConfirm={(reason) => void reverse(reason)}
+        title={t("confirm.title")}
+        description={`${t("confirm.reversePayment")} ${reverseTarget ? `(${reverseTarget.receiptNo} — ${formatMoney(reverseTarget.amount, locale)})` : ""}`}
+        confirmLabel="Reverse"
+        requireReason
+        busy={reversing}
+      />
     </div>
   );
 }

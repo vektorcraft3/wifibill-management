@@ -23,6 +23,9 @@ const paymentSchema = new Schema(
   { timestamps: true }
 );
 
+paymentSchema.index({ status: 1, paidAt: -1 });
+paymentSchema.index({ status: 1, customerId: 1, paidAt: -1 });
+
 export type PaymentDoc = InferSchemaType<typeof paymentSchema> & { _id: mongoose.Types.ObjectId };
 export const PaymentModel: Model<PaymentDoc> =
   (mongoose.models.Payment as Model<PaymentDoc>) || mongoose.model<PaymentDoc>("Payment", paymentSchema);
