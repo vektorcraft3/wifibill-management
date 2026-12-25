@@ -15,8 +15,11 @@ export interface CustomerBalance {
   oldestDueDate: string | null;
 }
 
-export async function getCustomerBalances(): Promise<Map<string, CustomerBalance>> {
+export async function getCustomerBalances(
+  customerIds?: (string | Types.ObjectId)[]
+): Promise<Map<string, CustomerBalance>> {
   const map = new Map<string, CustomerBalance>();
+  const idMatch = customerIds ? { customerId: { $in: customerIds } } : {};
   const [billAgg, paymentAgg] = await Promise.all([
     BillModel.aggregate<{
       _id: Types.ObjectId;
@@ -24,8 +27,9 @@ export async function getCustomerBalances(): Promise<Map<string, CustomerBalance
       overdue: number;
       unpaidBills: number;
       oldestDueDate: Date | null;
+      oldestOverdueDate: Date | null;
     }>([
-      { $match: { status: { $in: ["unpaid", "partial", "overdue"] } } },
+      { $match: { status: { $in: ["unpaid", "partial", "overdue"] }, ...idMatch } },
       {
         $group: {
           _id: "$customerId",
@@ -37,11 +41,16 @@ export async function getCustomerBalances(): Promise<Map<string, CustomerBalance
           },
           unpaidBills: { $sum: 1 },
           oldestDueDate: { $min: "$dueDate" },
+          oldestOverdueDate: {
+            $min: {
+              $cond: [{ $and: [{ $eq: ["$status", "overdue"] }, { $gt: ["$balance", 0] }] }, "$dueDate", null],
+            },
+          },
         },
       },
     ]),
     PaymentModel.aggregate<{ _id: Types.ObjectId; lastPaymentAt: Date }>([
-      { $match: { status: "posted" } },
+      { $match: { status: "posted", ...idMatch } },
       { $group: { _id: "$customerId", lastPaymentAt: { $max: "$paidAt" } } },
     ]),
   ]);
@@ -52,7 +61,11 @@ export async function getCustomerBalances(): Promise<Map<string, CustomerBalance
       overdue: row.overdue || 0,
       lastPaymentAt: null,
       unpaidBills: row.unpaidBills || 0,
-      oldestDueDate: row.oldestDueDate ? row.oldestDueDate.toISOString() : null,
+      oldestDueDate: row.oldestOverdueDate
+        ? row.oldestOverdueDate.toISOString()
+        : row.oldestDueDate
+          ? row.oldestDueDate.toISOString()
+          : null,
     });
   }
   for (const row of paymentAgg) {
@@ -71,22 +84,44 @@ export async function getCustomerBalances(): Promise<Map<string, CustomerBalance
   return map;
 }
 
+let lastBillStatusRefresh = 0;
+const BILL_REFRESH_TTL_MS = 60_000;
+
 export async function refreshBillStatuses(): Promise<void> {
-  const now = new Date();
-  await BillModel.updateMany(
-    { status: "unpaid", dueDate: { $lt: now }, balance: { $gt: 0 } },
-    { $set: { status: "overdue" } }
-  );
+  const now = Date.now();
+  if (now - lastBillStatusRefresh < BILL_REFRESH_TTL_MS) return;
+  lastBillStatusRefresh = now;
+  try {
+    await BillModel.updateMany(
+      { status: "unpaid", dueDate: { $lt: new Date(now) }, balance: { $gt: 0 } },
+      { $set: { status: "overdue" } }
+    );
+  } catch (err) {
+    lastBillStatusRefresh = 0;
+    throw err;
+  }
+}
+
+let suggestedWifiCache: { value: string; expiresAt: number } | null = null;
+const WIFI_CACHE_TTL_MS = 30_000;
+
+export function invalidateWifiIdCache(): void {
+  suggestedWifiCache = null;
 }
 
 export async function getSuggestedWifiId(): Promise<string> {
-  const customers = await CustomerModel.find({}, { wifiId: 1 }).lean();
+  if (suggestedWifiCache && suggestedWifiCache.expiresAt > Date.now()) {
+    return suggestedWifiCache.value;
+  }
+  const customers = await CustomerModel.find({}, { wifiId: 1, _id: 0 }).lean();
   let max = 1284;
   for (const c of customers) {
     const n = parseInt(String(c.wifiId).replace(/\D/g, ""), 10);
     if (!Number.isNaN(n) && n > max) max = n;
   }
-  return `NB-${max + 1}`;
+  const value = `NB-${max + 1}`;
+  suggestedWifiCache = { value, expiresAt: Date.now() + WIFI_CACHE_TTL_MS };
+  return value;
 }
 
 export async function generateMonthlyBills(
@@ -202,18 +237,20 @@ export async function recordPayment(input: RecordPaymentInput, actorId: string) 
 
   let remaining = input.amount;
   const allocations: { paymentId?: Types.ObjectId; billId: Types.ObjectId; customerId: Types.ObjectId; amount: number }[] = [];
+  const billUpdates: Parameters<typeof BillModel.bulkWrite>[0] = [];
 
   for (const bill of ordered) {
     if (remaining <= 0) break;
     const applied = Math.min(remaining, bill.balance);
-    bill.paidAmount = Number(bill.paidAmount || 0) + applied;
-    bill.balance = Number((bill.balance - applied).toFixed(2));
-    bill.status =
-      bill.balance <= 0 ? "paid" : bill.dueDate < now ? "overdue" : "partial";
-    await bill.save();
+    const paidAmount = Number(bill.paidAmount || 0) + applied;
+    const balance = Number((bill.balance - applied).toFixed(2));
+    const status = balance <= 0 ? "paid" : bill.dueDate < now ? "overdue" : "partial";
+    billUpdates.push({ updateOne: { filter: { _id: bill._id }, update: { $set: { paidAmount, balance, status } } } });
     allocations.push({ billId: bill._id, customerId: customer._id, amount: applied });
     remaining -= applied;
   }
+
+  if (billUpdates.length) await BillModel.bulkWrite(billUpdates);
 
   const payment = await PaymentModel.create({
     receiptNo,

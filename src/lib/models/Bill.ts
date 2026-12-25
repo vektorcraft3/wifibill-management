@@ -30,6 +30,8 @@ const billSchema = new Schema(
 );
 
 billSchema.index({ status: 1, dueDate: 1 });
+billSchema.index({ customerId: 1, status: 1, balance: 1, dueDate: 1 });
+billSchema.index({ period: 1, status: 1 });
 
 export type BillDoc = InferSchemaType<typeof billSchema> & { _id: mongoose.Types.ObjectId };
 export const BillModel: Model<BillDoc> =

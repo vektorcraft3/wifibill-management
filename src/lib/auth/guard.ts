@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { connectDB } from "@/lib/db/mongoose";
 import { RoleModel } from "@/lib/models/Role";
@@ -24,7 +25,7 @@ export class AuthError extends Error {
   }
 }
 
-export async function getAuthUser(): Promise<AuthUser | null> {
+export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   const session = await verifySession(token);
@@ -52,7 +53,7 @@ export async function getAuthUser(): Promise<AuthUser | null> {
     assignedAreaIds: (user.assignedAreaIds || []).map(String),
     isSuperAdmin: roles.some((r) => r.slug === "super_admin"),
   };
-}
+});
 
 export async function requireAuth(permission?: Permission): Promise<AuthUser> {
   const user = await getAuthUser();

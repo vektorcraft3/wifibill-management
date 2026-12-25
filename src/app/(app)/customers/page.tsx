@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Plus, Search, RotateCcw, ChevronLeft, ChevronRight, Users, Archive, Pencil, Upload } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { Avatar, EmptyState, PageHeader, StatusBadge } from "@/components/ui";
+import { Avatar, ConfirmDialog, EmptyState, LoadingState, PageHeader, StatusBadge, TableLoading } from "@/components/ui";
 import { CustomerFormModal, type CustomerFormValues } from "@/components/customers/CustomerFormModal";
 import { PaymentModal } from "@/components/customers/PaymentModal";
 import { ContactActions } from "@/components/customers/ContactActions";
@@ -38,6 +38,8 @@ function CustomersContent() {
   const [importOpen, setImportOpen] = useState(false);
   const [editCustomer, setEditCustomer] = useState<CustomerFormValues | null>(null);
   const [payCustomer, setPayCustomer] = useState<CustomerRow | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<CustomerRow | null>(null);
+  const [archiving, setArchiving] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -67,16 +69,22 @@ function CustomersContent() {
     setQ(""); setAreaId(""); setStatus(""); setPage(1);
   }
 
-  async function archive(c: CustomerRow) {
-    if (!window.confirm(`${t("action.archive")}: ${c.name} (${c.wifiId})?`)) return;
-    const res = await fetch(`/api/customers/${c._id}`, { method: "DELETE" });
-    if (res.ok) {
-      toast(t("customer.updated"));
-      await refreshMeta();
-      void load();
-    } else {
-      const d = await res.json();
-      toast(d.error || t("toast.error"), "error");
+  async function archive() {
+    if (!archiveTarget) return;
+    setArchiving(true);
+    try {
+      const res = await fetch(`/api/customers/${archiveTarget._id}`, { method: "DELETE" });
+      if (res.ok) {
+        toast(t("customer.updated"));
+        setArchiveTarget(null);
+        await refreshMeta();
+        void load();
+      } else {
+        const d = await res.json();
+        toast(d.error || t("toast.error"), "error");
+      }
+    } finally {
+      setArchiving(false);
     }
   }
 
@@ -162,13 +170,14 @@ function CustomersContent() {
                       })} title={t("action.edit")} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-slate-100 text-slate-500">
                         <Pencil className="h-3.5 w-3.5" />
                       </button>
-                      <button onClick={() => void archive(c)} title={t("action.archive")} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600">
+                      <button onClick={() => setArchiveTarget(c)} disabled={archiving} title={t("action.archive")} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 disabled:opacity-50">
                         <Archive className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   </td>
                 </tr>
               ))}
+              {loading && <TableLoading colSpan={8} />}
               {!loading && items.length === 0 && (
                 <tr><td colSpan={8}><EmptyState icon={<Users className="h-6 w-6" />} title={t("table.noResults")} subtitle={t("table.noResultsSub")} /></td></tr>
               )}
@@ -190,13 +199,22 @@ function CustomersContent() {
       <CustomerFormModal open={!!editCustomer} onClose={() => setEditCustomer(null)} initial={editCustomer} onSaved={load} />
       <PaymentModal open={!!payCustomer} onClose={() => setPayCustomer(null)} customer={payCustomer} onSaved={load} />
       <ImportCustomersModal open={importOpen} onClose={() => setImportOpen(false)} onImported={load} />
+      <ConfirmDialog
+        open={!!archiveTarget}
+        onClose={() => setArchiveTarget(null)}
+        onConfirm={() => void archive()}
+        title={t("confirm.title")}
+        description={`${t("confirm.archiveCustomer")} ${archiveTarget ? `(${archiveTarget.name} — ${archiveTarget.wifiId})` : ""}`}
+        confirmLabel={t("action.archive")}
+        busy={archiving}
+      />
     </div>
   );
 }
 
 export default function CustomersPage() {
   return (
-    <Suspense fallback={<div className="card p-10 text-center text-sm text-slate-400">{`Loading...`}</div>}>
+    <Suspense fallback={<div className="card"><LoadingState /></div>}>
       <CustomersContent />
     </Suspense>
   );

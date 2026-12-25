@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { X, Inbox, CheckCircle2, AlertCircle, Globe } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { X, Inbox, CheckCircle2, AlertCircle, Globe, Loader2, AlertTriangle } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
-import { initials } from "@/lib/utils/format";
+import { cn, initials } from "@/lib/utils/format";
 import type { TranslationKey } from "@/lib/i18n/dictionaries";
 
 const STATUS_STYLES: Record<string, string> = {
@@ -116,6 +116,91 @@ export function Modal({
         <div className="overflow-y-auto table-scroll">{children}</div>
       </div>
     </div>
+  );
+}
+
+export function Spinner({ size = "sm", label }: { size?: "xs" | "sm" | "md" | "lg"; label?: string }) {
+  const sizes = { xs: "h-3.5 w-3.5", sm: "h-4 w-4", md: "h-6 w-6", lg: "h-8 w-8" };
+  return (
+    <span className="inline-flex items-center gap-2" role="status" aria-live="polite">
+      <Loader2 className={cn("animate-spin shrink-0", sizes[size])} />
+      {label && <span>{label}</span>}
+    </span>
+  );
+}
+
+export function LoadingState({ label, className }: { label?: string; className?: string }) {
+  const { t } = useApp();
+  return (
+    <div className={cn("flex items-center justify-center py-12 text-sm text-slate-400", className)}>
+      <Spinner size="md" label={label || t("common.loading")} />
+    </div>
+  );
+}
+
+export function TableLoading({ colSpan, label }: { colSpan: number; label?: string }) {
+  return (
+    <tr>
+      <td colSpan={colSpan} className="px-5">
+        <LoadingState label={label} />
+      </td>
+    </tr>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel,
+  danger = true,
+  busy = false,
+  requireReason = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+  title: string;
+  description?: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  busy?: boolean;
+  requireReason?: boolean;
+}) {
+  const { t } = useApp();
+  const [reason, setReason] = useState("");
+  useEffect(() => { if (open) setReason(""); }, [open]);
+
+  return (
+    <Modal open={open} onClose={() => { if (!busy) onClose(); }} title={title}>
+      <div className="p-5 sm:p-6 space-y-4">
+        {description && <p className="text-sm text-slate-600 leading-6">{description}</p>}
+        {requireReason && (
+          <div>
+            <label className="label">{t("confirm.reason")} *</label>
+            <input required value={reason} onChange={(e) => setReason(e.target.value)} className="input mt-1.5" />
+          </div>
+        )}
+        <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100">
+          <button type="button" onClick={onClose} disabled={busy} className="btn-secondary">{t("action.cancel")}</button>
+          <button
+            type="button"
+            onClick={() => onConfirm(reason.trim())}
+            disabled={busy || (requireReason && !reason.trim())}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed",
+              danger ? "bg-red-600 hover:bg-red-700" : "bg-brand-600 hover:bg-brand-700"
+            )}
+          >
+            {busy && <Spinner size="xs" />}
+            <AlertTriangle className="h-4 w-4" />
+            {confirmLabel || t("action.confirm")}
+          </button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

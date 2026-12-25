@@ -20,12 +20,24 @@ export async function GET() {
     const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
     const months = periodMonthsBack(6, now);
 
-    const [customerCount, activeCount, newThisMonth, monthBills, monthPayments, balances, overdueBills, recentPayments, recentCustomers, areas, packages] =
+    const [customerCount, activeCount, newThisMonth, monthSummary, monthPayments, balances, overdueBills, recentPayments, recentCustomers, areas, packages] =
       await Promise.all([
         CustomerModel.countDocuments({ archivedAt: null }),
         CustomerModel.countDocuments({ status: "active", archivedAt: null }),
         CustomerModel.countDocuments({ createdAt: { $gte: monthStart }, archivedAt: null }),
-        BillModel.find({ period, status: { $ne: "void" } }).lean(),
+        BillModel.aggregate<{ _id: null; totalAmount: number; count: number; paid: number; partial: number; unpaid: number }>([
+          { $match: { period, status: { $ne: "void" } } },
+          {
+            $group: {
+              _id: null,
+              totalAmount: { $sum: "$totalAmount" },
+              count: { $sum: 1 },
+              paid: { $sum: { $cond: [{ $eq: ["$status", "paid"] }, 1, 0] } },
+              partial: { $sum: { $cond: [{ $eq: ["$status", "partial"] }, 1, 0] } },
+              unpaid: { $sum: { $cond: [{ $in: ["$status", ["unpaid", "overdue"]] }, 1, 0] } },
+            },
+          },
+        ]),
         PaymentModel.aggregate<{ _id: string; total: number; count: number }>([
           { $match: { status: "posted", paidAt: { $gte: monthStart } } },
           {
@@ -59,20 +71,17 @@ export async function GET() {
     const trendMap = new Map(trendAgg.map((r) => [r._id, r.total]));
     const collectionTrend = months.map((m) => ({ period: m, amount: trendMap.get(m) || 0 }));
 
-    const billedThisMonth = monthBills.reduce((s, b) => s + (b.totalAmount || 0), 0);
+    const summary = monthSummary[0] || { totalAmount: 0, count: 0, paid: 0, partial: 0, unpaid: 0 };
+    const billedThisMonth = summary.totalAmount;
     const collectedThisMonth = monthPayments.reduce((s, p) => s + p.total, 0);
-    const totalOutstanding = Array.from(balances.values()).reduce((s, b) => s + b.due, 0);
-    const overdueCustomerIds = new Set(
-      (await BillModel.find({ status: "overdue", balance: { $gt: 0 } }, { customerId: 1 }).lean()).map((b) =>
-        String(b.customerId)
-      )
-    );
+    const balanceList = Array.from(balances.values());
+    const totalOutstanding = balanceList.reduce((s, b) => s + b.due, 0);
+    const overdueCustomers = balanceList.filter((b) => b.overdue > 0).length;
 
-    const periodBills = monthBills;
-    const paidCount = periodBills.filter((b) => b.status === "paid").length;
-    const partialCount = periodBills.filter((b) => b.status === "partial").length;
-    const unpaidCount = periodBills.filter((b) => ["unpaid", "overdue"].includes(b.status)).length;
-    const totalBilledCount = periodBills.length || 1;
+    const paidCount = summary.paid;
+    const partialCount = summary.partial;
+    const unpaidCount = summary.unpaid;
+    const totalBilledCount = summary.count || 1;
 
     const areaMap = new Map(areas.map((a) => [String(a._id), a]));
     const packageMap = new Map(packages.map((p) => [String(p._id), p]));
@@ -112,7 +121,7 @@ export async function GET() {
 
     const overdueCustomerDetails = await CustomerModel.find({
       _id: { $in: overdueList.map((o) => o.customerId) },
-    }).lean();
+    }, { phoneIntl: 1 }).lean();
     const overdueCustomerMap = new Map(overdueCustomerDetails.map((c) => [String(c._id), c]));
 
     return ok(
@@ -122,11 +131,11 @@ export async function GET() {
           activeCustomers: activeCount,
           newThisMonth,
           billedThisMonth,
-          invoicesGenerated: periodBills.length,
+          invoicesGenerated: summary.count,
           collectedThisMonth,
           collectionRate: billedThisMonth > 0 ? Math.min(100, Math.round((collectedThisMonth / billedThisMonth) * 1000) / 10) : 0,
           totalOutstanding,
-          overdueCustomers: overdueCustomerIds.size,
+          overdueCustomers,
         },
         collectionTrend,
         paymentStatus: {

@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { requireAuth } from "@/lib/auth/guard";
 import { connectDB } from "@/lib/db/mongoose";
 import { AllocationModel } from "@/lib/models/PaymentAllocation";
-import { BillModel } from "@/lib/models/Bill";
+import { BillModel, type BillDoc } from "@/lib/models/Bill";
 import { PaymentModel } from "@/lib/models/Payment";
 import { AuditLogModel } from "@/lib/models/AuditLog";
 import { SettingModel } from "@/lib/models/Setting";
@@ -50,15 +50,20 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (payment.status === "reversed") return fail(new Error("Payment already reversed"), 400);
 
     const allocations = await AllocationModel.find({ paymentId: payment._id });
-    for (const a of allocations) {
-      const bill = await BillModel.findById(a.billId);
-      if (!bill) continue;
-      bill.paidAmount = Math.max(0, Number(bill.paidAmount || 0) - a.amount);
-      bill.balance = Number((bill.totalAmount - bill.paidAmount).toFixed(2));
-      bill.status =
-        bill.balance <= 0 ? "paid" : bill.dueDate < new Date() ? "overdue" : "partial";
-      await bill.save();
-    }
+    const bills = await BillModel.find({ _id: { $in: allocations.map((a) => a.billId) } });
+    const now = new Date();
+    const updates = bills.map((bill) => {
+      const applied = allocations
+        .filter((a) => String(a.billId) === String(bill._id))
+        .reduce((s, a) => s + a.amount, 0);
+      const paidAmount = Math.max(0, Number(bill.paidAmount || 0) - applied);
+      const balance = Number((bill.totalAmount - paidAmount).toFixed(2));
+      const status = (balance <= 0 ? "paid" : bill.dueDate < now ? "overdue" : "partial") as BillDoc["status"];
+      return {
+        updateOne: { filter: { _id: bill._id }, update: { $set: { paidAmount, balance, status } } },
+      };
+    });
+    if (updates.length) await BillModel.bulkWrite(updates);
 
     payment.status = "reversed";
     payment.reversalReason = body.reason;

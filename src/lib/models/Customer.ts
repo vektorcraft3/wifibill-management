@@ -36,6 +36,8 @@ const customerSchema = new Schema(
   { timestamps: true }
 );
 
+customerSchema.index({ archivedAt: 1, status: 1, createdAt: -1 });
+customerSchema.index({ archivedAt: 1, areaId: 1 });
 customerSchema.index({ name: "text", wifiId: "text", phone: "text", phoneIntl: "text" });
 
 export type CustomerDoc = InferSchemaType<typeof customerSchema> & { _id: mongoose.Types.ObjectId };

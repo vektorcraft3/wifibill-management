@@ -8,6 +8,7 @@ import { UserModel } from "@/lib/models/User";
 import { AuditLogModel } from "@/lib/models/AuditLog";
 import { fail, ok } from "@/lib/utils/api";
 import { parseBangladeshPhoneOrThrow } from "@/lib/validation/schemas";
+import { invalidateWifiIdCache } from "@/lib/services/ledger";
 
 function norm(s: unknown) {
   return String(s ?? "").trim();
@@ -156,6 +157,7 @@ export async function POST(request: Request) {
     if (docs.length > 0) {
       const inserted = await CustomerModel.insertMany(docs, { ordered: false });
       created = inserted.length;
+      invalidateWifiIdCache();
       await AuditLogModel.create({
         actorUserId: new Types.ObjectId(actor.id),
         action: "customers.import",
